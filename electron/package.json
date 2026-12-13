@@ -2,7 +2,7 @@
   "name": "eki-tv-musicplayer",
   "productName": "Eki-TV MusicPlayer",
   "version": "0.1.0",
-  "description": "Musiikkisoitin laillisista ilmaislähteistä, sävellaji- ja sointutunnistuksella",
+  "description": "Musiikkisoitin laillisista ilmaislähteistä",
   "main": "./out/main/index.js",
   "author": "Eki-TV",
   "private": true,

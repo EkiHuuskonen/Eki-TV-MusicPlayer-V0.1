@@ -4,12 +4,10 @@ import Sidebar from './components/Sidebar'
 import SearchView from './components/SearchView'
 import { AlbumView, FavoritesView, LibraryTracksView, NowPlayingView, PlaylistView } from './components/Views'
 import PlayerBar from './components/PlayerBar'
-import ChordPanel from './components/ChordPanel'
-import { ContextMenu, DialogHost, DownloadBanner } from './components/Overlays'
+import { ContextMenu, DialogHost } from './components/Overlays'
 
 export default function App(): React.JSX.Element {
   const view = useStore((s) => s.view)
-  const showChords = useStore((s) => s.showChords)
 
   // Näppäinoikotiet: välilyönti, Ctrl/⌘ + nuolet, Ctrl/⌘+Shift+M
   useEffect(() => {
@@ -72,13 +70,11 @@ export default function App(): React.JSX.Element {
 
   return (
     <div className="app">
-      <div className={`body ${showChords ? 'with-chords' : ''}`}>
+      <div className="body">
         <Sidebar />
         <main className="main">{main}</main>
-        {showChords && <ChordPanel />}
       </div>
       <PlayerBar />
-      <DownloadBanner />
       <ContextMenu />
       <DialogHost />
     </div>

@@ -20,7 +20,7 @@ enum ArchiveError: LocalizedError {
 
 enum ArchiveAPI {
     /// Vain ääniaineistot, joissa on MP3-tiedostoja (jotta ne voi oikeasti soittaa).
-    static let base = "mediatype:audio AND format:MP3 AND collection:(opensource_audio OR netlabels OR 78rpm OR etree OR audio_music)"
+    static let base = "mediatype:audio AND format:MP3 AND collection:(opensource_audio OR netlabels OR etree OR audio_music) AND licenseurl:(*creativecommons*)"
 
     struct SearchResult { let items: [ArchiveItem]; let total: Int }
 
@@ -31,10 +31,24 @@ enum ArchiveAPI {
     }
 
     /// field = "creator" rajaa haun artistikenttään (tuo artistin julkaisut ensin)
-    static func search(_ text: String, page: Int, rows: Int = 40, field: String? = nil) async throws -> SearchResult {
+    static func search(_ text: String, page: Int, rows: Int = 40, field: String? = nil, genre: String = "") async throws -> SearchResult {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let term = field.map { "\($0):(\(trimmed))" } ?? "(\(trimmed))"
-        let q = trimmed.isEmpty ? base : "\(term) AND \(base)"
+        // Haku vain nimeen, artistiin ja aiheeseen (ei kuvauksiin), jotta satunnainen kohina ei nouse kärkeen
+        let term = field.map { "\($0):(\(trimmed))" } ?? "(title:(\(trimmed)) OR creator:(\(trimmed)) OR subject:(\(trimmed)))"
+        // Ilman hakusanaa: vain kuratoidut musiikkikokoelmat ja kohtuullisen ladatut kohteet
+        let g0 = genre.trimmingCharacters(in: .whitespacesAndNewlines)
+        // "finnish" (Suomi-painike) rajaa myös kielellä: aihetunniste TAI kieli suomi
+        let g = g0 == "finnish" ? "finnish OR finland OR suomi OR suomalainen" : g0
+        let gClause = g0 == "finnish" ? "(subject:(\(g)) OR language:(finnish OR fin OR fi))" : "subject:(\(g))"
+        let q: String
+        if trimmed.isEmpty && g.isEmpty {
+            q = "\(base) AND collection:(netlabels OR audio_music OR etree) AND downloads:[200 TO 999999999]"
+        } else if trimmed.isEmpty {
+            q = "\(gClause) AND \(base) AND downloads:[5 TO 999999999]"
+        } else {
+            // Genre rajaa haun: hakusana etsitään vain valitun tyylin sisältä
+            q = "\(term) AND \(base) AND downloads:[5 TO 999999999]" + (g.isEmpty ? "" : " AND \(gClause)")
+        }
         var c = URLComponents(string: "https://archive.org/advancedsearch.php")!
         c.queryItems = [
             .init(name: "q", value: q),

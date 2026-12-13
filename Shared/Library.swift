@@ -29,6 +29,11 @@ private func sortKey(_ s: String) -> String {
 final class Library {
     var favorites: [Track] = []
     var playlists: [Playlist] = []
+    /// Kappaleet, joille ollaan luomassa uutta soittolistaa (näkymä kysyy nimen)
+    var newPlaylistTracks: [Track]?
+
+    /// "Tykätyt" on soittolista kiinteällä tunnisteella, joten se synkronoituu kuten muutkin listat
+    static let likedID = UUID(uuidString: "11111111-1111-4111-8111-111111111111")!
 
     @ObservationIgnored private let fileURL: URL = {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -127,7 +132,12 @@ final class Library {
     }
 
     private func syncOnce() async {
-        guard await cloud.available() else { syncStatus = "iCloud ei käytössä (kirjaudu iCloudiin)"; return }
+        switch await cloud.availability() {
+        case .off: syncStatus = "iCloud-synkka pois päältä"; return
+        case .noEntitlement: syncStatus = "iCloud ei käytettävissä tässä rakennuksessa (ei iCloud-oikeuksia)"; return
+        case .noAccount: syncStatus = "iCloud ei käytössä (kirjaudu iCloudiin)"; return
+        case .ready: break
+        }
         for _ in 0..<3 {
             do {
                 let remote = try await cloud.fetch()
@@ -176,6 +186,23 @@ final class Library {
 
     var sortedPlaylists: [Playlist] {
         playlists.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// Käyttäjän omat soittolistat ilman Tykätyt-listaa
+    var userPlaylists: [Playlist] { sortedPlaylists.filter { $0.id != Self.likedID } }
+
+    var likedTracks: [Track] { playlists.first { $0.id == Self.likedID }?.tracks ?? [] }
+
+    func isLiked(_ t: Track) -> Bool { likedTracks.contains { $0.id == t.id } }
+
+    func toggleLike(_ t: Track) {
+        if let i = playlists.firstIndex(where: { $0.id == Self.likedID }) {
+            if let j = playlists[i].tracks.firstIndex(where: { $0.id == t.id }) { playlists[i].tracks.remove(at: j) }
+            else { playlists[i].tracks.insert(t, at: 0) }
+        } else {
+            playlists.append(Playlist(id: Self.likedID, name: "Tykätyt", tracks: [t]))
+        }
+        save()
     }
 
     func isFavorite(_ t: Track) -> Bool { favorites.contains { $0.id == t.id } }

@@ -21,3 +21,16 @@ struct Cover: View {
         .clipShape(RoundedRectangle(cornerRadius: radius))
     }
 }
+import SwiftUI
+
+/// Eki-TV-logo (sama kuva kuin Eki-TV-sovelluksessa).
+struct LogoHeader: View {
+    var height: CGFloat = 56
+    var body: some View {
+        Image("EkiTVLogo")
+            .resizable()
+            .scaledToFit()
+            .frame(height: height)
+            .accessibilityLabel("Eki-TV")
+    }
+}

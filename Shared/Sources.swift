@@ -23,7 +23,31 @@ enum MusicSource: String, CaseIterable, Identifiable {
     }
 
     /// Lähteet, joita haetaan "Kaikki lähteet" -tilassa (radio vain erikseen)
+    /// Lähteet hakuvalikoissa (nettiradiolla on oma välilehti)
+    static let searchable: [MusicSource] = [.all, .archive, .audius, .ccmixter, .openverse]
     static let combined: [MusicSource] = [.archive, .audius, .ccmixter, .openverse]
+}
+
+/// Mihin hakusanaa verrataan
+enum SearchScope: String, CaseIterable, Identifiable {
+    case all, artist, title
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .all: return "Kaikki"
+        case .artist: return "Bändi"
+        case .title: return "Biisi"
+        }
+    }
+
+    /// Kaikki hakusanan sanat löytyvät valitusta kentästä (palveluille, jotka eivät osaa rajata itse)
+    func matches(artist: String?, title: String, query: String) -> Bool {
+        guard self != .all else { return true }
+        func fold(_ s: String) -> String { s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
+        let field = fold(self == .artist ? (artist ?? "") : title)
+        return fold(query).split(separator: " ").allSatisfy { field.contains($0) }
+    }
 }
 
 struct Batch {
@@ -51,27 +75,46 @@ private struct Lossy<T: Decodable>: Decodable {
 enum SourcesAPI {
     static let pageSize = 20
 
-    static func fetch(_ source: MusicSource, query: String, page: Int) async throws -> Batch {
-        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    /// genre: valittu tyyli (esim. "finnish"), jonka sisältä hakusanaa etsitään. Internet Archive rajaa aihe-kentällä,
+    /// muut palvelut saavat tyylin hakusanan mukana.
+    static func fetch(_ source: MusicSource, query: String, genre: String = "", scope: SearchScope = .all, page: Int) async throws -> Batch {
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let g = genre.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Suomi-rajaus: vain Internet Archive pystyy rajaamaan kielen/aiheen luotettavasti; muut lähteet ohitetaan
+        if g == "finnish" && source != .archive && source != .radio && source != .all { return Batch() }
+        let q = (source == .archive || g.isEmpty) ? text : (text.isEmpty ? g : text + " " + g)
+        let sc: SearchScope = text.isEmpty ? .all : scope
         switch source {
         case .all: return Batch()
         case .archive:
+            if sc != .all {
+                let r = try await ArchiveAPI.search(q, page: page, field: sc == .artist ? "creator" : "title", genre: g)
+                return Batch(items: r.items, tracks: [], full: r.items.count >= 40)
+            }
             if !q.isEmpty && page == 1 {
                 // Artistin omat julkaisut ensin, sen jälkeen koko tekstihaku
-                async let byArtist = try? ArchiveAPI.search(q, page: 1, rows: 20, field: "creator")
-                let r = try await ArchiveAPI.search(q, page: 1)
+                async let byArtist = try? ArchiveAPI.search(q, page: 1, rows: 20, field: "creator", genre: g)
+                let r = try await ArchiveAPI.search(q, page: 1, genre: g)
                 var items = (await byArtist)?.items ?? []
                 let known = Set(items.map { $0.id })
                 items += r.items.filter { !known.contains($0.id) }
                 return Batch(items: items, tracks: [], full: r.items.count >= 40)
             }
-            let r = try await ArchiveAPI.search(q, page: page)
+            let r = try await ArchiveAPI.search(q, page: page, genre: g)
             return Batch(items: r.items, tracks: [], full: r.items.count >= 40)
-        case .audius: return try await audius(q, page: page)
-        case .ccmixter: return try await ccmixter(q, page: page)
-        case .openverse: return try await openverse(q, page: page)
+        case .audius: return filtered(try await audius(q, page: page, scope: sc), sc, text)
+        case .ccmixter: return filtered(try await ccmixter(q, page: page, limit: sc == .all ? pageSize : 60), sc, text)
+        case .openverse: return filtered(try await openverse(q, page: page, field: g.isEmpty ? sc : .all), sc, text)
         case .radio: return try await radio(q, page: page)
         }
+    }
+
+    private static func filtered(_ b: Batch, _ scope: SearchScope, _ text: String) -> Batch {
+        var out = b
+        out.tracks = b.tracks.filter { scope.matches(artist: $0.artist, title: $0.title, query: text) }
+        // Albumit haetaan artistin mukaan, joten "Biisi"-haussa niitä ei näytetä
+        if scope == .title { out.items = [] }
+        return out
     }
 
     // MARK: Apurit
@@ -127,20 +170,21 @@ enum SourcesAPI {
         let data: [Lossy<T>]
     }
 
-    private static func audius(_ q: String, page: Int) async throws -> Batch {
-        let offset = String((page - 1) * pageSize)
+    private static func audius(_ q: String, page: Int, scope: SearchScope) async throws -> Batch {
+        let size = scope == .all ? pageSize : 60
+        let offset = String((page - 1) * size)
         let common: [URLQueryItem] = [
             .init(name: "app_name", value: "ArkistoSoitin"),
-            .init(name: "limit", value: String(pageSize)),
+            .init(name: "limit", value: String(size)),
             .init(name: "offset", value: offset),
         ]
         let u = q.isEmpty
             ? url("https://api.audius.co/v1/tracks/trending", common)
             : url("https://api.audius.co/v1/tracks/search", [.init(name: "query", value: q)] + common)
-        async let albums: [ArchiveItem] = (q.isEmpty || page > 1) ? [] : ((try? await audiusAlbums(q)) ?? [])
+        async let albums: [ArchiveItem] = (q.isEmpty || page > 1 || scope == .title) ? [] : ((try? await audiusAlbums(q)) ?? [])
         let r = try await getJSON(u, as: AudiusResp.self)
         let tracks: [Track] = r.data.compactMap { $0.value }.filter { $0.is_streamable != false }.map { audiusTrack($0, album: nil) }
-        return Batch(items: await albums, tracks: tracks, full: r.data.count >= pageSize)
+        return Batch(items: await albums, tracks: tracks, full: r.data.count >= size)
     }
 
     private static func audiusTrack(_ t: AudiusResp.T, album: String?) -> Track {
@@ -226,14 +270,14 @@ enum SourcesAPI {
         let files: [File]?
     }
 
-    private static func ccmixter(_ q: String, page: Int) async throws -> Batch {
+    private static func ccmixter(_ q: String, page: Int, limit: Int) async throws -> Batch {
         var items: [URLQueryItem] = [
             .init(name: "f", value: "json"),
             .init(name: "search_type", value: "all"),
             .init(name: "tags", value: "mp3"),
             .init(name: "sort", value: "rank"),
-            .init(name: "limit", value: String(pageSize)),
-            .init(name: "offset", value: String((page - 1) * pageSize)),
+            .init(name: "limit", value: String(limit)),
+            .init(name: "offset", value: String((page - 1) * limit)),
         ]
         if !q.isEmpty { items.append(.init(name: "search", value: q)) }
         let r = try await getJSON(url("https://ccmixter.org/api/query", items), as: [Lossy<CCItem>].self)
@@ -246,7 +290,7 @@ enum SourcesAPI {
                          pageString: https(it.file_page_url), license: lic,
                          downloadString: bestCCFile(it.files))
         }
-        return Batch(tracks: tracks, full: r.count >= pageSize)
+        return Batch(tracks: tracks, full: r.count >= limit)
     }
 
     /// Paras ladattava tiedosto: samasta miksauksesta häviötön (flac, wav, aiff) mp3:n sijaan.
@@ -280,9 +324,10 @@ enum SourcesAPI {
         let results: [Lossy<R>]
     }
 
-    private static func openverse(_ q: String, page: Int) async throws -> Batch {
+    private static func openverse(_ q: String, page: Int, field: SearchScope) async throws -> Batch {
+        let name = field == .artist ? "creator" : field == .title ? "title" : "q"
         let u = url("https://api.openverse.org/v1/audio/", [
-            .init(name: "q", value: q.isEmpty ? "music" : q),
+            .init(name: name, value: q.isEmpty ? "music" : q),
             .init(name: "category", value: "music"),
             .init(name: "page_size", value: String(pageSize)),
             .init(name: "page", value: String(page)),
@@ -333,9 +378,11 @@ enum SourcesAPI {
             .init(name: "order", value: "clickcount"),
             .init(name: "reverse", value: "true"),
         ]
+        let country = UserDefaults.standard.string(forKey: AppSettings.radioCountryKey) ?? "FI"
+        if !country.isEmpty, !q.isEmpty { base.append(.init(name: "countrycode", value: country)) }
         var stations: [RadioStation]
         if q.isEmpty {
-            base.append(.init(name: "countrycode", value: "FI"))
+            if !country.isEmpty { base.append(.init(name: "countrycode", value: country)) }
             stations = try await radioRequest(base)
         } else {
             async let byName = radioRequest(base + [.init(name: "name", value: q)])

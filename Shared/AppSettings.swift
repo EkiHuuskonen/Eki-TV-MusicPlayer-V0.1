@@ -5,9 +5,9 @@ enum AppSettings {
     static let startVolumeModeKey = "startVolumeMode"   // "fixed" = aina sama, "last" = viimeksi käytetty
     static let startVolumeKey = "startVolume"           // 0...1, oletus 0,25
     static let lastVolumeKey = "lastVolume"
-    static let chordsEnabledKey = "chordsEnabled"
     static let defaultSourceKey = "defaultSource"
-    static let downloadFormatKey = "downloadFormat"     // DownloadFormat-rawValue-lyhenne: "best" | "wav"
+    static let iCloudSyncKey = "iCloudSync"
+    static let radioCountryKey = "radioCountry"         // ISO-maakoodi, tyhjä = kaikki maat
 
     static let defaultStartVolume = 0.25
 
@@ -15,9 +15,9 @@ enum AppSettings {
         UserDefaults.standard.register(defaults: [
             startVolumeModeKey: "fixed",
             startVolumeKey: defaultStartVolume,
-            chordsEnabledKey: true,
             defaultSourceKey: MusicSource.all.rawValue,
-            downloadFormatKey: "best",
+            iCloudSyncKey: true,
+            radioCountryKey: "FI",
         ])
     }
 
@@ -35,18 +35,14 @@ enum AppSettings {
         UserDefaults.standard.set(Double(v), forKey: lastVolumeKey)
     }
 
-    static var chordsEnabled: Bool {
-        registerDefaults()
-        return UserDefaults.standard.bool(forKey: chordsEnabledKey)
-    }
-
     static var defaultSource: MusicSource {
         registerDefaults()
-        return MusicSource(rawValue: UserDefaults.standard.string(forKey: defaultSourceKey) ?? "") ?? .all
+        let s = MusicSource(rawValue: UserDefaults.standard.string(forKey: defaultSourceKey) ?? "") ?? .all
+        return s == .radio ? .all : s
     }
 
-    static var downloadFormat: DownloadFormat {
+    static var iCloudSyncEnabled: Bool {
         registerDefaults()
-        return UserDefaults.standard.string(forKey: downloadFormatKey) == "wav" ? .wav : .best
+        return UserDefaults.standard.bool(forKey: iCloudSyncKey)
     }
 }

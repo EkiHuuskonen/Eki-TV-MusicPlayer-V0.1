@@ -50,23 +50,3 @@ export interface Batch {
 }
 
 export type SourceId = 'all' | 'archive' | 'audius' | 'ccmixter' | 'openverse' | 'radio'
-
-export interface ChordSegment {
-  start: number
-  end: number
-  /** 0..47 = sointu (juuri + 12 * laatu), 48 = ei sointua */
-  state: number
-}
-
-export interface Analysis {
-  keyRoot: number
-  keyMinor: boolean
-  keyConfidence: number
-  segments: ChordSegment[]
-}
-
-declare global {
-  interface Window {
-    api: import('../../preload/index').Api
-  }
-}

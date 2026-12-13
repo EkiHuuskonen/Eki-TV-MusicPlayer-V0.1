@@ -1,8 +1,7 @@
 import { create } from 'zustand'
 import { COMBINED, fetchSource } from './sources'
-import { SR } from './analyzer'
 import { SOURCE_TITLES, detailsUrl, isLive, thumbUrl, trackId, trackUrl, uuid } from './util'
-import type { AlbumItem, Analysis, Playlist, SourceId, Track } from './types'
+import type { AlbumItem, Playlist, SourceId, Track } from './types'
 
 export type View =
   | { kind: 'search' }
@@ -12,12 +11,6 @@ export type View =
   | { kind: 'libArtist'; artist: string }
   | { kind: 'libAlbum'; artist: string; album: string }
   | { kind: 'album'; item: AlbumItem }
-
-export type ChordState =
-  | { kind: 'idle' }
-  | { kind: 'loading'; msg: string }
-  | { kind: 'failed'; msg: string }
-  | { kind: 'done'; analysis: Analysis }
 
 export interface SearchState {
   query: string
@@ -86,22 +79,13 @@ interface State {
   setSource: (s: SourceId) => void
   runSearch: (reset: boolean) => Promise<void>
 
-  // soinnut
-  chord: ChordState
-  finnish: boolean
-  setFinnish: (f: boolean) => void
-
   // käyttöliittymä
-  dl: { busy: boolean; status?: string; error?: string } | null
-  setDl: (d: { busy: boolean; status?: string; error?: string } | null) => void
   menu: { x: number; y: number; items: MenuItem[] } | null
   openMenu: (x: number, y: number, items: MenuItem[]) => void
   closeMenu: () => void
   dialog: DialogState | null
   openDialog: (d: DialogState) => void
   closeDialog: () => void
-  showChords: boolean
-  toggleChords: () => void
   playError: string | null
 }
 
@@ -130,77 +114,6 @@ function scheduleSave(get: () => State): void {
     const { favorites, playlists } = get()
     void window.api.saveLibrary({ favorites, playlists })
   }, 300)
-}
-
-// ---------- Sointuanalyysi ----------
-
-let worker: Worker | null = null
-let jobSeq = 0
-const pending = new Map<number, (m: { result?: Analysis | null; error?: string }) => void>()
-const analysisCache = new Map<string, Analysis>()
-let analysisToken = 0
-
-function getWorker(): Worker {
-  if (!worker) {
-    worker = new Worker(new URL('./analyzer.worker.ts', import.meta.url), { type: 'module' })
-    worker.onmessage = (e: MessageEvent<{ id: number; result?: Analysis | null; error?: string }>) => {
-      pending.get(e.data.id)?.(e.data)
-      pending.delete(e.data.id)
-    }
-  }
-  return worker
-}
-
-async function analyzeTrack(track: Track, set: (p: Partial<State>) => void): Promise<void> {
-  const token = ++analysisToken
-  if (isLive(track)) {
-    set({ chord: { kind: 'failed', msg: 'Radiolähetyksiä ei voi analysoida. Sävellaji ja soinnut tunnistetaan vain tiedostoista.' } })
-    return
-  }
-  const cached = analysisCache.get(trackId(track))
-  if (cached) {
-    set({ chord: { kind: 'done', analysis: cached } })
-    return
-  }
-  set({ chord: { kind: 'loading', msg: 'Ladataan kappaletta…' } })
-  try {
-    const r = await window.api.getAudio(trackUrl(track), 80_000_000)
-    if (token !== analysisToken) return
-    if (!r.ok || !r.data) {
-      set({
-        chord: {
-          kind: 'failed',
-          msg: r.tooLarge ? 'Kappale on liian pitkä (yli 80 Mt) analysoitavaksi.' : 'Kappaleen lataus analyysia varten epäonnistui.'
-        }
-      })
-      return
-    }
-    set({ chord: { kind: 'loading', msg: 'Analysoidaan sävellajia ja sointuja…' } })
-    const ctx = new OfflineAudioContext(1, 1, SR)
-    const ab = r.data.buffer.slice(r.data.byteOffset, r.data.byteOffset + r.data.byteLength) as ArrayBuffer
-    const buf = await ctx.decodeAudioData(ab)
-    if (token !== analysisToken) return
-    const len = Math.min(buf.length, SR * 600)
-    const samples = new Float32Array(len)
-    for (let c = 0; c < buf.numberOfChannels; c++) {
-      const ch = buf.getChannelData(c)
-      for (let i = 0; i < len; i++) samples[i] += ch[i] / buf.numberOfChannels
-    }
-    const id = ++jobSeq
-    const msg = await new Promise<{ result?: Analysis | null; error?: string }>((resolve) => {
-      pending.set(id, resolve)
-      getWorker().postMessage({ id, samples }, [samples.buffer])
-    })
-    if (token !== analysisToken) return
-    if (msg.error || !msg.result) {
-      set({ chord: { kind: 'failed', msg: msg.error ? `Analyysi epäonnistui: ${msg.error}` : 'Kappale on liian lyhyt analysoitavaksi.' } })
-      return
-    }
-    analysisCache.set(trackId(track), msg.result)
-    set({ chord: { kind: 'done', analysis: msg.result } })
-  } catch (e) {
-    if (token === analysisToken) set({ chord: { kind: 'failed', msg: `Analyysi epäonnistui: ${String(e)}` } })
-  }
 }
 
 // ---------- Kirjasto: artisti → albumi ----------
@@ -260,7 +173,6 @@ export const useStore = create<State>()((set, get) => {
     set({ currentTime: 0, duration: t.duration ?? 0, playError: null })
     void audio.play().catch((e) => set({ playError: String(e) }))
     updateMediaSession(t)
-    void analyzeTrack(t, set)
   }
 
   return {
@@ -450,23 +362,12 @@ export const useStore = create<State>()((set, get) => {
       set({ search: { ...cur, items, tracks, notes, canMore: more, loading: false } })
     },
 
-    chord: { kind: 'idle' },
-    finnish: lsGet('finnish') !== '0',
-    setFinnish: (f) => {
-      lsSet('finnish', f ? '1' : '0')
-      set({ finnish: f })
-    },
-
-    dl: null,
-    setDl: (d) => set({ dl: d }),
     menu: null,
     openMenu: (x, y, items) => set({ menu: { x, y, items } }),
     closeMenu: () => set({ menu: null }),
     dialog: null,
     openDialog: (d) => set({ dialog: d }),
-    closeDialog: () => set({ dialog: null }),
-    showChords: true,
-    toggleChords: () => set({ showChords: !get().showChords })
+    closeDialog: () => set({ dialog: null })
   }
 })
 

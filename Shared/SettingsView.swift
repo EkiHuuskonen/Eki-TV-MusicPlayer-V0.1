@@ -1,15 +1,13 @@
 #if !os(tvOS)
 import SwiftUI
 
-/// Asetukset: äänenvoimakkuus käynnistettäessä, sointuanalyysi, haku, lataus, iCloud.
+/// Asetukset: äänenvoimakkuus käynnistettäessä, haku, iCloud.
 struct SettingsView: View {
     @Environment(Library.self) private var library
     @AppStorage(AppSettings.startVolumeModeKey) private var volumeMode = "fixed"
     @AppStorage(AppSettings.startVolumeKey) private var startVolume = AppSettings.defaultStartVolume
-    @AppStorage(AppSettings.chordsEnabledKey) private var chords = true
-    @AppStorage("finnishNotation") private var finnish = true
     @AppStorage(AppSettings.defaultSourceKey) private var source = MusicSource.all.rawValue
-    @AppStorage(AppSettings.downloadFormatKey) private var dlFormat = "best"
+    @AppStorage(AppSettings.iCloudSyncKey) private var iCloudOn = true
 
     var body: some View {
         Form {
@@ -35,36 +33,15 @@ struct SettingsView: View {
                      : "Sovellus muistaa viimeksi käyttämäsi äänenvoimakkuuden.")
             }
 
-            Section("Sävellaji ja soinnut") {
-                Toggle("Analysoi kappaleet", isOn: $chords)
-                Picker("Nuotinimet", selection: $finnish) {
-                    Text("H (suomalainen)").tag(true)
-                    Text("B (kansainvälinen)").tag(false)
-                }
-            }
-
             Section("Haku") {
                 Picker("Oletuslähde", selection: $source) {
-                    ForEach(MusicSource.allCases) { Text($0.title).tag($0.rawValue) }
+                    ForEach(MusicSource.searchable) { Text($0.title).tag($0.rawValue) }
                 }
             }
 
             Section {
-                Picker("Oletusmuoto", selection: $dlFormat) {
-                    Text("Paras laatu (alkuperäinen)").tag("best")
-                    Text("WAV").tag("wav")
-                }
-            } header: {
-                Text("Lataus")
-            } footer: {
-                #if os(iOS)
-                Text("Napautus lataa kappaleen oletusmuodossa. Pitkä painallus näyttää muut valinnat.")
-                #else
-                Text("Latausvalikosta voi valita muodon aina erikseen.")
-                #endif
-            }
-
-            Section {
+                Toggle("Synkronoi iCloudin kautta", isOn: $iCloudOn)
+                    .onChange(of: iCloudOn) { _, on in if on { Task { await library.sync() } } }
                 LabeledContent("Tila", value: library.syncStatus.isEmpty ? "–" : library.syncStatus)
                 Button("Synkronoi nyt") { Task { await library.sync() } }
             } header: {
@@ -72,12 +49,6 @@ struct SettingsView: View {
             } footer: {
                 Text("Suosikit ja soittolistat jaetaan samaan Apple ID:hen kirjautuneiden laitteiden kesken.")
             }
-
-            #if os(iOS)
-            Section("Home Assistant") {
-                NavigationLink("Soittimet ja tunnus") { HASettingsForm() }
-            }
-            #endif
 
             Section("Tietoja") {
                 LabeledContent("Versio", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")

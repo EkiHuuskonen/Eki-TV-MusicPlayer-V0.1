@@ -14,7 +14,7 @@ struct EkiTVMusicPlayerApp: App {
     }
 }
 
-enum TVTab: Hashable { case search, library, now }
+enum TVTab: Hashable { case search, radio, library, now }
 
 struct TVRootView: View {
     @Environment(Player.self) private var player
@@ -23,6 +23,7 @@ struct TVRootView: View {
     var body: some View {
         TabView(selection: $tab) {
             Tab("Haku", systemImage: "magnifyingglass", value: TVTab.search) { TVSearchTab() }
+            Tab("Radio", systemImage: "dot.radiowaves.left.and.right", value: TVTab.radio) { TVRadioTab() }
             Tab("Kirjasto", systemImage: "books.vertical", value: TVTab.library) { TVLibraryTab() }
             Tab("Nyt soi", systemImage: "waveform", value: TVTab.now) { TVNowPlayingTab() }
         }

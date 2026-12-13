@@ -95,11 +95,8 @@ await evalJs(`window.dispatchEvent(new KeyboardEvent('keydown',{key:'m',ctrlKey:
 await evalJs(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Soita kaikki'))?.click()`)
 await sleep(2500)
 console.log('soitin:', await evalJs(`document.querySelector('.playerbar .title')?.textContent + ' | ' + document.querySelector('.playerbar .time')?.textContent`))
-console.log('sointuanalyysi valmis:', await waitFor(`!!document.querySelector('.cp-key')`, 60))
-console.log('sävellaji:', await evalJs(`document.querySelector('.cp-key')?.textContent`), '| sointu nyt:', await evalJs(`document.querySelector('.cp-chord')?.textContent`))
-console.log('sointuja listassa:', await evalJs(`document.querySelectorAll('.cp-item').length`))
 await sleep(3000)
-await shot('4_soi_soinnut')
+await shot('4_soi')
 
 // Suosikki ja kirjasto
 await evalJs(`document.querySelector('.track-row .heart')?.click()`)

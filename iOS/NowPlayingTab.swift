@@ -54,12 +54,6 @@ struct NowPlayingTab: View {
                         .font(.title2)
 
                         CastButtons()
-
-                        Divider().padding(.horizontal)
-
-                        ChordPanel()
-                            .frame(height: 560)
-                            .padding(.horizontal, 6)
                     }
                     .padding(.bottom, 24)
                 } else {

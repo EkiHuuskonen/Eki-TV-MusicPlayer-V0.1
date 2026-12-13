@@ -34,7 +34,7 @@ function parseClock(s?: string): number | undefined {
 // ================= Internet Archive =================
 
 const ARCHIVE_BASE =
-  'mediatype:audio AND format:MP3 AND collection:(opensource_audio OR netlabels OR 78rpm OR etree OR audio_music)'
+  'mediatype:audio AND format:MP3 AND collection:(opensource_audio OR netlabels OR etree OR audio_music) AND licenseurl:(*creativecommons*)'
 
 async function archiveSearch(text: string, page: number, rows = 40, field?: string): Promise<AlbumItem[]> {
   const t = text.trim()

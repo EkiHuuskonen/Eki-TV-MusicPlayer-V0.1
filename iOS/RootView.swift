@@ -1,6 +1,6 @@
 import SwiftUI
 
-enum AppTab: Hashable { case search, library, now }
+enum AppTab: Hashable { case search, radio, library, now }
 
 struct RootView: View {
     @Environment(Player.self) private var player
@@ -12,6 +12,9 @@ struct RootView: View {
             Tab("Haku", systemImage: "magnifyingglass", value: AppTab.search) {
                 SearchTab().miniPlayer(tab: $tab, current: tab)
             }
+            Tab("Nettiradio", systemImage: "dot.radiowaves.left.and.right", value: AppTab.radio) {
+                RadioTab().miniPlayer(tab: $tab, current: tab)
+            }
             Tab("Kirjasto", systemImage: "books.vertical", value: AppTab.library) {
                 LibraryTab().miniPlayer(tab: $tab, current: tab)
             }
@@ -20,7 +23,6 @@ struct RootView: View {
             }
         }
         .tabViewStyle(.sidebarAdaptable)
-        .safeAreaInset(edge: .top, spacing: 0) { DownloadBanner() }
         #if DEBUG
         .task {
             // Testitila: --demo käynnistää Audius-kappaleen ja avaa "Nyt soi" -välilehden

@@ -12,8 +12,6 @@ export default function Sidebar(): React.JSX.Element {
   const play = useStore((s) => s.play)
   const openMenu = useStore((s) => s.openMenu)
   const openDialog = useStore((s) => s.openDialog)
-  const showChords = useStore((s) => s.showChords)
-  const toggleChords = useStore((s) => s.toggleChords)
 
   const tree = useMemo(() => buildTree(favorites), [favorites])
   const sortedPlaylists = useMemo(
@@ -148,9 +146,6 @@ export default function Sidebar(): React.JSX.Element {
         ))}
       </div>
 
-      <button className="nav chord-toggle" onClick={toggleChords}>
-        {showChords ? '◧ Piilota sointupaneeli' : '◨ Näytä sointupaneeli'}
-      </button>
     </aside>
   )
 }

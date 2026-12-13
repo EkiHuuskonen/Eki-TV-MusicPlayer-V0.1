@@ -1,4 +1,6 @@
 import SwiftUI
+import AVKit
+import Combine
 
 // MARK: - Kappalerivi (Apple TV: kaukosäätimellä valittava painike)
 
@@ -71,18 +73,19 @@ struct TVSearchTab: View {
     var body: some View {
         NavigationStack {
             List {
+                LogoHeader(height: 90).frame(maxWidth: .infinity)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 20) {
                         ForEach(SearchModel.genres, id: \.0) { g in
-                            Button(g.0) { model.query = g.1; Task { await model.run(reset: true) } }
+                            Button(g.0) { Task { await model.toggleGenre(g.1) } }
                                 .buttonStyle(.bordered)
-                                .foregroundStyle(.primary)
+                                .foregroundStyle(model.genre == g.1 ? Color.accentColor : .primary)
                         }
                     }
                     .padding(.vertical, 10)
                 }
                 Picker("Lähde", selection: $model.source) {
-                    ForEach(MusicSource.allCases) { Text($0.title).tag($0) }
+                    ForEach(MusicSource.searchable) { Text($0.title).tag($0) }
                 }
                 .onChange(of: model.source) { _, _ in Task { await model.run(reset: true) } }
 
@@ -106,9 +109,9 @@ struct TVSearchTab: View {
                     Button("Näytä lisää") { Task { await model.run(reset: false) } }
                 }
             }
-            .navigationTitle(model.query.isEmpty ? "Suosituimmat" : "Haku: \(model.query)")
+            .navigationTitle(model.genre.isEmpty ? (model.query.isEmpty ? "Suosituimmat" : "Haku: \(model.query)") : "\(SearchModel.genreName(model.genre)): \(model.query.isEmpty ? "suosituimmat" : model.query)")
             .navigationDestination(for: ArchiveItem.self) { TVAlbumDetail(item: $0) }
-            .searchable(text: $model.query, prompt: "Artisti, kappale tai aihe")
+            .searchable(text: $model.query, prompt: model.genre.isEmpty ? "Artisti, kappale tai aihe" : "Hae tyylistä: \(SearchModel.genreName(model.genre))")
             .onSubmit(of: .search) { Task { await model.run(reset: true) } }
             .task { if !model.hasSearched { await model.run(reset: true) } }
         }
@@ -246,3 +249,53 @@ struct TVArtistScreen: View {
         .navigationTitle(artist)
     }
 }
+
+// MARK: - Nettiradio
+
+struct TVRadioTab: View {
+    @State private var model = RadioModel()
+    @Environment(Library.self) private var library
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 20) {
+                        ForEach(RadioModel.genres, id: \.0) { g in
+                            Button(g.0) { model.query = g.1; Task { await model.run(reset: true) } }
+                                .buttonStyle(.bordered)
+                                .foregroundStyle(.primary)
+                        }
+                    }
+                    .padding(.vertical, 10)
+                }
+                Picker("Maa", selection: $model.country) {
+                    Text("Kaikki maat").tag("")
+                    ForEach(RadioModel.countries, id: \.0) { Text($0.1).tag($0.0) }
+                }
+                .onChange(of: model.country) { _, _ in Task { await model.run(reset: true) } }
+
+                let mine = library.favorites.filter { $0.isLive }
+                if !mine.isEmpty && model.query.isEmpty {
+                    Section("Omat asemat") { TVTrackSection(tracks: mine) }
+                }
+                if let e = model.error { Text(e).font(.callout).foregroundStyle(.orange) }
+                if !model.tracks.isEmpty {
+                    Section(model.query.isEmpty ? "Suosituimmat asemat" : "Haku: \(model.query)") {
+                        TVTrackSection(tracks: model.tracks)
+                    }
+                }
+                if model.loading {
+                    ProgressView().frame(maxWidth: .infinity)
+                } else if model.canMore {
+                    Button("Näytä lisää") { Task { await model.run(reset: false) } }
+                }
+            }
+            .navigationTitle("Nettiradio")
+            .searchable(text: $model.query, prompt: "Aseman nimi tai tyyli")
+            .onSubmit(of: .search) { Task { await model.run(reset: true) } }
+            .task { if !model.hasSearched { await model.run(reset: true) } }
+        }
+    }
+}
+

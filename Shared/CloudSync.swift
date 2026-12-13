@@ -1,5 +1,8 @@
 import Foundation
 import CloudKit
+#if os(macOS)
+import Security
+#endif
 
 /// Kirjaston tila, joka voidaan yhdistää toisen laitteen tilaan.
 /// Jokaiselle suosikille ja soittolistalle pidetään muutosaika; poistoista jää "hautakivi",
@@ -84,8 +87,26 @@ final class CloudStore {
     private let recordID = CKRecord.ID(recordName: "library")
     private var db: CKDatabase { CKContainer(identifier: Self.containerID).privateCloudDatabase }
 
-    func available() async -> Bool {
-        (try? await CKContainer(identifier: Self.containerID).accountStatus()) == .available
+    /// CloudKit kaataa sovelluksen heti, jos allekirjoituksessa ei ole iCloud-oikeuksia (esim. ad-hoc-rakennus).
+    /// Tarkistetaan oikeus ennen kuin CKContainer luodaan.
+    static var hasEntitlement: Bool {
+        #if os(macOS)
+        guard let task = SecTaskCreateFromSelf(nil),
+              let v = SecTaskCopyValueForEntitlement(task, "com.apple.developer.icloud-services" as CFString, nil) as? [String]
+        else { return false }
+        return v.contains("CloudKit")
+        #else
+        return true
+        #endif
+    }
+
+    enum Availability { case off, noEntitlement, noAccount, ready }
+
+    func availability() async -> Availability {
+        guard AppSettings.iCloudSyncEnabled else { return .off }
+        guard Self.hasEntitlement else { return .noEntitlement }
+        let s = try? await CKContainer(identifier: Self.containerID).accountStatus()
+        return s == .available ? .ready : .noAccount
     }
 
     /// Hakee pilvessä olevan tilan; nil jos sitä ei vielä ole.
