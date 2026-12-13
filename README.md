@@ -1,4 +1,4 @@
-# Eki-TV MusicPlayer V0.1
+# Eki-TV MusicPlayer V0.2
 
 Yksinkertainen macOS-musiikkisoitin (SwiftUI), joka hakee ja soittaa **laillisesti ilmaista** musiikkia avoimista lähteistä.
 
@@ -45,4 +45,4 @@ Windows-asennusohjelman voi rakentaa myös GitHub Actionsilla: *Actions → Buil
 ## Lähteet ja lisenssit
 Sovellus ei sisällä musiikkia. Kappaleet haetaan suoraan palvelujen avoimista rajapinnoista, ja jokaisen kappaleen lisenssi (esim. Creative Commons) näkyy "Nyt soi" -näkymässä, kun se on tiedossa. Tarkista käytettävien palvelujen käyttöehdot ennen jakelua.
 
-Versio 0.1 – työn alla.
+Versio 0.2 – työn alla.

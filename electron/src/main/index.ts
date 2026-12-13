@@ -2,7 +2,7 @@ import { app, BrowserWindow, ipcMain, shell, net } from 'electron'
 import { join } from 'path'
 import { promises as fs } from 'fs'
 
-const UA = 'Eki-TV-MusicPlayer/0.1 (+https://github.com/EkiHuuskonen/Eki-TV-MusicPlayer-V0.1)'
+const UA = 'Eki-TV-MusicPlayer/0.2 (+https://github.com/EkiHuuskonen/Eki-TV-MusicPlayer-V0.1)'
 
 // Salli toisto ilman erillistä käyttäjän eleenpainallusta (mediapainikkeet, automaattinen jatkaminen)
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
